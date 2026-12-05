@@ -89,6 +89,14 @@
       <scope>test</scope>
     </dependency>
 
+    <!-- BOOTSFACES 2.0 - COMPATIBLE CON JAKARTA FACES 4 -->
+    <dependency>
+      <groupId>net.bootsfaces</groupId>
+      <artifactId>bootsfaces</artifactId>
+      <version>2.0.0</version>
+      <classifier>java17</classifier>
+    </dependency>
+
   </dependencies>
 
   <!-- CONFIGURACION BUILD -->

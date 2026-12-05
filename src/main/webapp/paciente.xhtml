@@ -7,7 +7,7 @@
 <f:metadata>
     <f:viewAction
             action="#{loginBean.verificarPaciente}"
-            onPostback="false"/>
+            onPostback="true"/>
 </f:metadata>
 
 <h:head>
@@ -95,9 +95,8 @@
 
         <!-- MENSAJES DE RESULTADO -->
 
-        <h:panelGroup
-                layout="block"
-                rendered="#{param.reserva eq 'success'}">
+        <h:panelGroup layout="block"
+                      rendered="#{param.reserva eq 'success'}">
 
             <div class="alert alert-success">
                 La cita fue solicitada correctamente.
@@ -106,9 +105,8 @@
 
         </h:panelGroup>
 
-        <h:panelGroup
-                layout="block"
-                rendered="#{param.reserva eq 'ocupado'}">
+        <h:panelGroup layout="block"
+                      rendered="#{param.reserva eq 'ocupado'}">
 
             <div class="alert alert-warning">
                 El horario seleccionado ya no está disponible.
@@ -117,9 +115,8 @@
 
         </h:panelGroup>
 
-        <h:panelGroup
-                layout="block"
-                rendered="#{param.reserva eq 'error'}">
+        <h:panelGroup layout="block"
+                      rendered="#{param.reserva eq 'error'}">
 
             <div class="alert alert-danger">
                 No se pudo procesar la reserva.
@@ -128,14 +125,56 @@
 
         </h:panelGroup>
 
-        <!-- HORARIOS DISPONIBLES -->
+
+        <!-- CONSULTA AJAX / JQUERY -->
+
+        <div class="card shadow-sm border-0 main-card mb-4">
+
+            <div class="card-header bg-white p-4">
+
+                <h4 class="mb-1 fw-bold">
+                    Consulta de horarios en tiempo real
+                </h4>
+
+                <p class="text-muted mb-0">
+                    Los horarios se consultan mediante AJAX
+                    utilizando nuestra API REST.
+                </p>
+
+            </div>
+
+            <div class="card-body p-4">
+
+                <button type="button"
+                        id="btnCargarHorarios"
+                        class="btn btn-success mb-3">
+
+                    Actualizar horarios
+
+                </button>
+
+                <div id="resultadoHorarios"
+                     aria-live="polite">
+
+                    <div class="alert alert-info">
+                        Consultando horarios disponibles...
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- HORARIOS PARA RESERVAR -->
 
         <div class="card shadow-sm border-0 main-card">
 
             <div class="card-header bg-white p-4">
 
                 <h4 class="mb-1 fw-bold">
-                    Horarios Disponibles
+                    Horarios Disponibles para Reservar
                 </h4>
 
                 <p class="text-muted mb-0">
@@ -177,6 +216,7 @@
                                 styleClass="text-danger small"/>
 
                     </div>
+
 
                     <!-- TABLA DE HORARIOS -->
 
@@ -268,6 +308,7 @@
 
                         </h:dataTable>
 
+
                         <!-- SIN HORARIOS -->
 
                         <h:panelGroup
@@ -287,6 +328,7 @@
 
             </div>
         </div>
+
 
         <!-- MIS CITAS -->
 
@@ -403,6 +445,7 @@
 
                     </h:dataTable>
 
+
                     <!-- SIN CITAS -->
 
                     <h:panelGroup
@@ -422,9 +465,142 @@
 
     </div>
 
+
+    <!-- BOOTSTRAP -->
+
     <script
             src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js">
     </script>
+
+
+    <!-- JQUERY -->
+
+    <script
+            src="https://code.jquery.com/jquery-3.7.1.min.js">
+    </script>
+
+
+    <!-- AJAX: CONSUMO DE API REST -->
+
+
+    <script type="text/javascript">
+        //<![CDATA[
+
+        $(document).ready(function () {
+
+            function cargarHorarios() {
+
+                const contenedor = $("#resultadoHorarios");
+
+                contenedor.text("Consultando horarios...");
+
+                $.ajax({
+
+                    url: "#{request.contextPath}/api/horarios",
+                    type: "GET",
+                    dataType: "json",
+
+                    success: function (horarios) {
+
+                        contenedor.empty();
+
+                        if (!Array.isArray(horarios) ||
+                            horarios.length === 0) {
+
+                            contenedor.text("No hay horarios disponibles.");
+                            return;
+                        }
+
+                        const tabla = $("<table>").addClass(
+                            "table table-bordered table-hover align-middle"
+                        );
+
+                        const encabezado = $("<thead>");
+                        const filaEncabezado = $("<tr>");
+
+                        [
+                            "Psicólogo",
+                            "Fecha",
+                            "Hora inicio",
+                            "Hora fin",
+                            "Modalidad"
+                        ].forEach(function (titulo) {
+
+                            filaEncabezado.append(
+                                $("<th>").text(titulo)
+                            );
+
+                        });
+
+                        encabezado.append(filaEncabezado);
+
+                        const cuerpo = $("<tbody>");
+
+                        horarios.forEach(function (h) {
+
+                            const fila = $("<tr>");
+
+                            fila.append(
+                                $("<td>").text(
+                                    (h.nombrePsicologo || "") + " " +
+                                    (h.apellidoPsicologo || "")
+                                )
+                            );
+
+                            fila.append($("<td>").text(h.fecha || ""));
+                            fila.append($("<td>").text(h.horaInicio || ""));
+                            fila.append($("<td>").text(h.horaFin || ""));
+                            fila.append($("<td>").text(h.modalidad || ""));
+
+                            cuerpo.append(fila);
+
+                        });
+
+                        tabla.append(encabezado);
+                        tabla.append(cuerpo);
+
+                        contenedor.append(
+                            $("<div>")
+                                .addClass("table-responsive")
+                                .append(tabla)
+                        );
+
+                        contenedor.append(
+                            $("<div>")
+                                .addClass("alert alert-success mt-2")
+                                .text(
+                                    "Se encontraron " +
+                                    horarios.length +
+                                    " horarios disponibles."
+                                )
+                        );
+
+                    },
+
+                    error: function (xhr) {
+
+                        contenedor.empty();
+
+                        contenedor.text(
+                            "Error al consultar horarios. Código HTTP: " +
+                            xhr.status
+                        );
+
+                    }
+
+                });
+
+            }
+
+            $("#btnCargarHorarios").on("click", cargarHorarios);
+
+            cargarHorarios();
+
+        });
+
+        //]]>
+    </script>
+
 
 </h:body>
 </html>
