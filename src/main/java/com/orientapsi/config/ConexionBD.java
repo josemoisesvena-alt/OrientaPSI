@@ -1,29 +1,82 @@
+
 package com.orientapsi.config;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class ConexionBD {
 
-    // Asegúrate de revisar la contraseña y el puerto
-    private static final String URL = "jdbc:mysql://localhost:3306/orientapsi_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
-    private static final String USER = "root";
-    private static final String PASSWORD = "12345"; // <-- Coloca la clave real de tu MySQL Workbench
+    private static final Logger LOGGER =
+            Logger.getLogger(ConexionBD.class.getName());
 
+    // CONFIGURACION DE BASE DE DATOS
+    private static final String URL =
+            System.getenv().getOrDefault(
+                    "ORIENTAPSI_DB_URL",
+                    "jdbc:mysql://localhost:3306/orientapsi_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+            );
+
+    private static final String USER =
+            System.getenv("ORIENTAPSI_DB_USER");
+
+    private static final String PASSWORD =
+            System.getenv("ORIENTAPSI_DB_PASSWORD");
+
+    // CONSTRUCTOR PRIVADO
+    private ConexionBD() {
+    }
+
+    // OBTENER CONEXION
     public static Connection getConexion() {
-        Connection con = null;
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection(URL, USER, PASSWORD);
-            System.out.println("¡Conexión exitosa a la base de datos!");
-        } catch (ClassNotFoundException e) {
-            System.err.println(">>> ERROR: No se encontró el Driver JDBC");
-            e.printStackTrace();
-        } catch (SQLException e) {
-            System.err.println(">>> ERROR CONEXIÓN SQL: " + e.getMessage());
-            e.printStackTrace();
+
+        if (USER == null || USER.isBlank()
+                || PASSWORD == null || PASSWORD.isBlank()) {
+
+            LOGGER.severe(
+                    "No se configuraron las credenciales de MySQL."
+            );
+
+            return null;
         }
-        return con;
+
+        try {
+
+            // CARGAR DRIVER MYSQL
+            Class.forName("com.mysql.cj.jdbc.Driver");
+
+            // ESTABLECER CONEXION
+            Connection conexion = DriverManager.getConnection(
+                    URL,
+                    USER,
+                    PASSWORD
+            );
+
+            LOGGER.info(
+                    "Conexion exitosa a la base de datos."
+            );
+
+            return conexion;
+
+        } catch (ClassNotFoundException e) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "No se encontro el controlador JDBC de MySQL.",
+                    e
+            );
+
+        } catch (SQLException e) {
+
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Error al establecer conexion con MySQL.",
+                    e
+            );
+        }
+
+        return null;
     }
 }
