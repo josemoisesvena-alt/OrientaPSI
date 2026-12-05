@@ -1,3 +1,4 @@
+
 package com.orientapsi.bean;
 
 import com.orientapsi.dao.HorarioDAO;
@@ -9,6 +10,7 @@ import jakarta.inject.Named;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 
 import java.util.List;
 
@@ -19,10 +21,7 @@ public class HorarioBean {
     @Inject
     private LoginBean loginBean;
 
-
-    private final HorarioDAO horarioDAO =
-            new HorarioDAO();
-
+    private final HorarioDAO horarioDAO = new HorarioDAO();
 
     private int idPsicologo;
 
@@ -34,10 +33,10 @@ public class HorarioBean {
 
     private String modalidad;
 
+    // =========================================
+    // VERIFICAR ACCESO DE ADMINISTRADOR
+    // =========================================
 
-    // =========================================
-    // VERIFICAR ACCESO DE ADMIN
-    // =========================================
     public String verificarAcceso() {
 
         if (loginBean == null
@@ -46,34 +45,37 @@ public class HorarioBean {
             return "index?faces-redirect=true";
         }
 
-
         if (!loginBean.isAdministrador()) {
 
             return "index?faces-redirect=true";
         }
 
-
         return null;
     }
 
+    // =========================================
+    // LISTAR PSICOLOGOS ACTIVOS
+    // =========================================
 
-    // =========================================
-    // LISTAR PSICÓLOGOS
-    // =========================================
     public List<PsicologoOpcionDTO> getPsicologos() {
+
+        if (loginBean == null
+                || loginBean.getUsuarioLogueado() == null
+                || !loginBean.isAdministrador()) {
+
+            return List.of();
+        }
 
         return horarioDAO.obtenerPsicologosActivos();
     }
 
-
     // =========================================
     // GUARDAR HORARIO
     // =========================================
+
     public String guardar() {
 
-        // =========================================
-        // VALIDAR SESIÓN
-        // =========================================
+        // 1. VALIDAR SESION
 
         if (loginBean == null
                 || loginBean.getUsuarioLogueado() == null
@@ -82,10 +84,7 @@ public class HorarioBean {
             return "index?faces-redirect=true";
         }
 
-
-        // =========================================
-        // VALIDAR CAMPOS
-        // =========================================
+        // 2. VALIDAR CAMPOS
 
         if (idPsicologo <= 0
                 || fecha == null
@@ -97,142 +96,83 @@ public class HorarioBean {
                 || modalidad == null
                 || modalidad.isBlank()) {
 
-            return "crear_horario"
-                    + "?faces-redirect=true"
-                    + "&resultado=campos";
+            return resultado("campos");
         }
-
 
         try {
 
+            // 3. CONVERTIR FECHA Y HORAS
+
             LocalDate fechaHorario =
-                    LocalDate.parse(fecha);
+                    LocalDate.parse(fecha.trim());
 
             LocalTime inicio =
-                    LocalTime.parse(horaInicio);
+                    LocalTime.parse(horaInicio.trim());
 
             LocalTime fin =
-                    LocalTime.parse(horaFin);
+                    LocalTime.parse(horaFin.trim());
 
+            // 4. VALIDAR PSICOLOGO ACTIVO
 
-            // =========================================
-            // VALIDAR FECHA
-            // =========================================
+            if (!horarioDAO.psicologoExisteActivo(idPsicologo)) {
 
-            if (fechaHorario.isBefore(
-                    LocalDate.now()
-            )) {
-
-                return "crear_horario"
-                        + "?faces-redirect=true"
-                        + "&resultado=fecha";
+                return resultado("psicologo");
             }
 
+            // 5. VALIDAR MODALIDAD
 
-            // =========================================
-            // VALIDAR HORAS
-            // =========================================
+            String modalidadValidada =
+                    modalidad.trim().toUpperCase();
 
-            if (!inicio.isBefore(fin)) {
+            if (!modalidadValidada.equals("VIRTUAL")
+                    && !modalidadValidada.equals("PRESENCIAL")
+                    && !modalidadValidada.equals("AMBAS")) {
 
-                return "crear_horario"
-                        + "?faces-redirect=true"
-                        + "&resultado=horas";
+                return resultado("modalidad");
             }
 
+            // 6. REGISTRO TRANSACCIONAL
+            // El DAO valida fecha, horas, cruces y estado.
+            // No ejecutar existeCruceHorario() por separado.
 
-            // =========================================
-            // VALIDAR PSICÓLOGO
-            // =========================================
-
-            if (!horarioDAO.psicologoExisteActivo(
-                    idPsicologo
-            )) {
-
-                return "crear_horario"
-                        + "?faces-redirect=true"
-                        + "&resultado=psicologo";
-            }
-
-
-            // =========================================
-            // VALIDAR MODALIDAD
-            // =========================================
-
-            if (!modalidad.equals("VIRTUAL")
-                    && !modalidad.equals("PRESENCIAL")
-                    && !modalidad.equals("AMBAS")) {
-
-                return "crear_horario"
-                        + "?faces-redirect=true"
-                        + "&resultado=campos";
-            }
-
-
-            // =========================================
-            // VALIDAR CRUCE
-            // =========================================
-
-            boolean existeCruce =
-                    horarioDAO.existeCruceHorario(
-                            idPsicologo,
-                            fechaHorario,
-                            inicio,
-                            fin
-                    );
-
-
-            if (existeCruce) {
-
-                return "crear_horario"
-                        + "?faces-redirect=true"
-                        + "&resultado=duplicado";
-            }
-
-
-            // =========================================
-            // GUARDAR
-            // =========================================
-
-            boolean registrado =
-                    horarioDAO.registrarHorario(
+            String estadoRegistro =
+                    horarioDAO.registrarHorarioSeguro(
                             idPsicologo,
                             fechaHorario,
                             inicio,
                             fin,
-                            modalidad
+                            modalidadValidada
                     );
 
+            // 7. PROCESAR RESULTADO
 
-            if (registrado) {
+            return resultado(estadoRegistro);
 
-                return "crear_horario"
-                        + "?faces-redirect=true"
-                        + "&resultado=success";
-            }
+        } catch (DateTimeParseException e) {
 
-
-            return "crear_horario"
-                    + "?faces-redirect=true"
-                    + "&resultado=error";
-
+            return resultado("formato");
 
         } catch (Exception e) {
 
             System.err.println(
-                    "Error en HorarioBean: "
-                            + e.getMessage()
+                    "Error en HorarioBean: " + e.getMessage()
             );
 
             e.printStackTrace();
 
-
-            return "crear_horario"
-                    + "?faces-redirect=true"
-                    + "&resultado=error";
+            return resultado("error");
         }
     }
 
+    // =========================================
+    // PROCESAR RESULTADOS
+    // =========================================
+
+    private String resultado(String codigo) {
+
+        return "crear_horario?faces-redirect=true&resultado="
+                + codigo;
+    }
 
     // =========================================
     // GETTERS Y SETTERS
@@ -242,58 +182,39 @@ public class HorarioBean {
         return idPsicologo;
     }
 
-    public void setIdPsicologo(
-            int idPsicologo
-    ) {
-
+    public void setIdPsicologo(int idPsicologo) {
         this.idPsicologo = idPsicologo;
     }
-
 
     public String getFecha() {
         return fecha;
     }
 
-    public void setFecha(
-            String fecha
-    ) {
-
+    public void setFecha(String fecha) {
         this.fecha = fecha;
     }
-
 
     public String getHoraInicio() {
         return horaInicio;
     }
 
-    public void setHoraInicio(
-            String horaInicio
-    ) {
-
+    public void setHoraInicio(String horaInicio) {
         this.horaInicio = horaInicio;
     }
-
 
     public String getHoraFin() {
         return horaFin;
     }
 
-    public void setHoraFin(
-            String horaFin
-    ) {
-
+    public void setHoraFin(String horaFin) {
         this.horaFin = horaFin;
     }
-
 
     public String getModalidad() {
         return modalidad;
     }
 
-    public void setModalidad(
-            String modalidad
-    ) {
-
+    public void setModalidad(String modalidad) {
         this.modalidad = modalidad;
     }
 }

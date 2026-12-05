@@ -1,27 +1,27 @@
-<!DOCTYPE html>
 
-<html
-        xmlns="http://www.w3.org/1999/xhtml"
-        xmlns:h="jakarta.faces.html"
-        xmlns:f="jakarta.faces.core">
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="jakarta.faces.html"
+      xmlns:f="jakarta.faces.core">
+
+<f:metadata>
+    <f:viewAction
+            action="#{loginBean.verificarPaciente}"
+            onPostback="false"/>
+</f:metadata>
 
 <h:head>
-
     <meta charset="UTF-8"/>
-
     <meta name="viewport"
           content="width=device-width, initial-scale=1"/>
 
-    <title>
-        OrientaPsi - Paciente
-    </title>
+    <title>OrientaPsi - Paciente</title>
 
     <link
             href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
             rel="stylesheet"/>
 
     <style>
-
         body {
             background-color: #f4f6f8;
         }
@@ -34,160 +34,122 @@
             overflow-x: auto;
         }
 
+        .empty-message {
+            padding: 25px;
+            text-align: center;
+            color: #6c757d;
+        }
     </style>
-
 </h:head>
-
 
 <h:body>
 
-
-    <!-- ========================================= -->
     <!-- NAVBAR -->
-    <!-- ========================================= -->
 
     <nav class="navbar navbar-dark bg-success">
-
         <div class="container">
 
             <span class="navbar-brand fw-bold">
                 OrientaPsi - Paciente
             </span>
 
-
             <div class="d-flex align-items-center">
 
                 <span class="text-white me-3">
-
                     #{loginBean.usuarioLogueado.nombres}
                     #{loginBean.usuarioLogueado.apellidos}
-
                 </span>
 
-
                 <h:form>
-
                     <h:commandButton
                             value="Cerrar Sesión"
                             action="#{loginBean.cerrarSesion}"
                             styleClass="btn btn-outline-light btn-sm"/>
-
                 </h:form>
 
             </div>
-
         </div>
-
     </nav>
-
 
     <div class="container py-5">
 
-
-        <!-- ========================================= -->
         <!-- BIENVENIDA -->
-        <!-- ========================================= -->
 
         <div class="card shadow-sm border-0 main-card mb-4">
-
             <div class="card-body p-4">
 
                 <h2 class="text-success fw-bold">
-
                     Panel del Paciente
-
                 </h2>
 
-
                 <p class="mb-0">
-
                     Bienvenido:
-
                     <strong>
-
                         #{loginBean.usuarioLogueado.nombres}
                         #{loginBean.usuarioLogueado.apellidos}
-
                     </strong>
-
                 </p>
 
             </div>
-
         </div>
 
+        <!-- MENSAJES DE RESULTADO -->
 
-        <!-- ========================================= -->
-        <!-- MENSAJES -->
-        <!-- ========================================= -->
-
-        <h:panelGroup rendered="#{param.reserva eq 'success'}">
+        <h:panelGroup
+                layout="block"
+                rendered="#{param.reserva eq 'success'}">
 
             <div class="alert alert-success">
-
                 La cita fue solicitada correctamente.
-
+                Ahora se encuentra pendiente de aprobación.
             </div>
 
         </h:panelGroup>
 
-
-        <h:panelGroup rendered="#{param.reserva eq 'ocupado'}">
+        <h:panelGroup
+                layout="block"
+                rendered="#{param.reserva eq 'ocupado'}">
 
             <div class="alert alert-warning">
-
                 El horario seleccionado ya no está disponible.
-
+                Seleccione otro horario.
             </div>
 
         </h:panelGroup>
 
-
-        <h:panelGroup rendered="#{param.reserva eq 'error'}">
+        <h:panelGroup
+                layout="block"
+                rendered="#{param.reserva eq 'error'}">
 
             <div class="alert alert-danger">
-
-                No se pudo realizar la reserva.
-                Verifique los datos e intente nuevamente.
-
+                No se pudo procesar la reserva.
+                Verifique el motivo de consulta e intente nuevamente.
             </div>
 
         </h:panelGroup>
 
-
-        <!-- ========================================= -->
         <!-- HORARIOS DISPONIBLES -->
-        <!-- ========================================= -->
 
         <div class="card shadow-sm border-0 main-card">
 
             <div class="card-header bg-white p-4">
 
                 <h4 class="mb-1 fw-bold">
-
                     Horarios Disponibles
-
                 </h4>
 
                 <p class="text-muted mb-0">
-
                     Seleccione un horario disponible
                     para solicitar su cita psicológica.
-
                 </p>
 
             </div>
 
-
             <div class="card-body p-4">
-
 
                 <h:form id="formReserva">
 
-
-                    <!-- ========================================= -->
-                    <!-- MOTIVO -->
-                    <!-- ========================================= -->
+                    <!-- MOTIVO DE CONSULTA -->
 
                     <div class="mb-4">
 
@@ -195,7 +157,6 @@
                                 for="motivo"
                                 value="Motivo de consulta"
                                 styleClass="form-label fw-bold"/>
-
 
                         <h:inputTextarea
                                 id="motivo"
@@ -206,13 +167,10 @@
                                 rows="3"
                                 styleClass="form-control"/>
 
-
                         <div class="form-text">
-
+                            Describa brevemente el motivo de su consulta.
                             Máximo 250 caracteres.
-
                         </div>
-
 
                         <h:message
                                 for="motivo"
@@ -220,19 +178,15 @@
 
                     </div>
 
-
-                    <!-- ========================================= -->
                     <!-- TABLA DE HORARIOS -->
-                    <!-- ========================================= -->
 
                     <div class="table-container">
-
 
                         <h:dataTable
                                 value="#{pacienteBean.horariosDisponibles}"
                                 var="h"
+                                rendered="#{not empty pacienteBean.horariosDisponibles}"
                                 styleClass="table table-hover table-bordered align-middle">
-
 
                             <!-- PSICÓLOGO -->
 
@@ -247,7 +201,6 @@
 
                             </h:column>
 
-
                             <!-- FECHA -->
 
                             <h:column>
@@ -259,7 +212,6 @@
                                 #{h.fecha}
 
                             </h:column>
-
 
                             <!-- HORA INICIO -->
 
@@ -273,7 +225,6 @@
 
                             </h:column>
 
-
                             <!-- HORA FIN -->
 
                             <h:column>
@@ -286,7 +237,6 @@
 
                             </h:column>
 
-
                             <!-- MODALIDAD -->
 
                             <h:column>
@@ -296,13 +246,10 @@
                                 </f:facet>
 
                                 <span class="badge bg-primary">
-
                                     #{h.modalidad}
-
                                 </span>
 
                             </h:column>
-
 
                             <!-- ACCIÓN -->
 
@@ -312,7 +259,6 @@
                                     Acción
                                 </f:facet>
 
-
                                 <h:commandButton
                                         value="Reservar"
                                         action="#{pacienteBean.reservar(h.idHorario)}"
@@ -320,56 +266,54 @@
 
                             </h:column>
 
-
                         </h:dataTable>
 
+                        <!-- SIN HORARIOS -->
+
+                        <h:panelGroup
+                                layout="block"
+                                rendered="#{empty pacienteBean.horariosDisponibles}">
+
+                            <div class="alert alert-info empty-message">
+                                Actualmente no hay horarios disponibles.
+                                Intente consultar más tarde.
+                            </div>
+
+                        </h:panelGroup>
 
                     </div>
 
-
                 </h:form>
 
-
             </div>
-
         </div>
 
-
-        <!-- ========================================= -->
         <!-- MIS CITAS -->
-        <!-- ========================================= -->
 
         <div class="card shadow-sm border-0 main-card mt-4">
 
             <div class="card-header bg-white p-4">
 
                 <h4 class="mb-1 fw-bold">
-
                     Mis Citas
-
                 </h4>
 
                 <p class="text-muted mb-0">
-
-                    Consulta tus citas registradas
+                    Consulte sus citas registradas
                     y el estado actual de cada una.
-
                 </p>
 
             </div>
 
-
             <div class="card-body p-4">
 
-
                 <div class="table-container">
-
 
                     <h:dataTable
                             value="#{pacienteBean.misCitas}"
                             var="c"
+                            rendered="#{not empty pacienteBean.misCitas}"
                             styleClass="table table-hover table-bordered align-middle">
-
 
                         <!-- ID -->
 
@@ -383,7 +327,6 @@
 
                         </h:column>
 
-
                         <!-- FECHA Y HORA -->
 
                         <h:column>
@@ -395,7 +338,6 @@
                             #{c.fechaHora}
 
                         </h:column>
-
 
                         <!-- PSICÓLOGO -->
 
@@ -410,7 +352,6 @@
 
                         </h:column>
 
-
                         <!-- MOTIVO -->
 
                         <h:column>
@@ -423,7 +364,6 @@
 
                         </h:column>
 
-
                         <!-- ESTADO -->
 
                         <h:column>
@@ -432,71 +372,59 @@
                                 Estado
                             </f:facet>
 
-
-                            <!-- PENDIENTE -->
-
                             <h:panelGroup
                                     rendered="#{c.estado eq 'PENDIENTE'}">
 
                                 <span class="badge bg-warning text-dark">
-
                                     PENDIENTE
-
                                 </span>
 
                             </h:panelGroup>
-
-
-                            <!-- CONFIRMADA -->
 
                             <h:panelGroup
                                     rendered="#{c.estado eq 'CONFIRMADA'}">
 
                                 <span class="badge bg-success">
-
                                     CONFIRMADA
-
                                 </span>
 
                             </h:panelGroup>
-
-
-                            <!-- CANCELADA -->
 
                             <h:panelGroup
                                     rendered="#{c.estado eq 'CANCELADA'}">
 
                                 <span class="badge bg-danger">
-
                                     CANCELADA
-
                                 </span>
 
                             </h:panelGroup>
 
-
                         </h:column>
-
 
                     </h:dataTable>
 
+                    <!-- SIN CITAS -->
+
+                    <h:panelGroup
+                            layout="block"
+                            rendered="#{empty pacienteBean.misCitas}">
+
+                        <div class="alert alert-info empty-message">
+                            Todavía no tienes citas registradas.
+                        </div>
+
+                    </h:panelGroup>
 
                 </div>
 
-
             </div>
-
         </div>
 
-
     </div>
-
 
     <script
             src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js">
     </script>
 
-
 </h:body>
-
 </html>

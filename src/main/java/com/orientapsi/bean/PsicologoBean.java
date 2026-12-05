@@ -1,3 +1,4 @@
+
 package com.orientapsi.bean;
 
 import com.orientapsi.dao.CitaDAO;
@@ -17,12 +18,9 @@ public class PsicologoBean {
     @Inject
     private LoginBean loginBean;
 
+    private final CitaDAO citaDAO = new CitaDAO();
 
-    private final CitaDAO citaDAO =
-            new CitaDAO();
-
-    private final PsicologoDAO psicologoDAO =
-            new PsicologoDAO();
+    private final PsicologoDAO psicologoDAO = new PsicologoDAO();
 
 
     // =========================================
@@ -30,55 +28,44 @@ public class PsicologoBean {
     // =========================================
 
     private String nombres;
-
     private String apellidos;
-
     private String correo;
-
     private String clave;
-
     private String colegiatura;
-
     private Integer experiencia;
-
     private String presentacion;
-
     private String modalidad;
 
 
     // =========================================
     // OBTENER CITAS DEL PSICÓLOGO LOGUEADO
     // =========================================
+
     public List<Cita> getMisCitas() {
 
         if (loginBean == null
-                || loginBean.getUsuarioLogueado() == null) {
+                || loginBean.getUsuarioLogueado() == null
+                || !loginBean.isPsicologo()) {
 
             return List.of();
         }
 
+        int idUsuario = loginBean
+                .getUsuarioLogueado()
+                .getIdUsuario();
 
-        if (!loginBean.isPsicologo()) {
-
+        if (idUsuario <= 0) {
             return List.of();
         }
 
-
-        int idUsuario =
-                loginBean
-                        .getUsuarioLogueado()
-                        .getIdUsuario();
-
-
-        return citaDAO.obtenerCitasPorPsicologo(
-                idUsuario
-        );
+        return citaDAO.obtenerCitasPorPsicologo(idUsuario);
     }
 
 
     // =========================================
     // VERIFICAR ACCESO DE ADMIN
     // =========================================
+
     public String verificarAccesoAdmin() {
 
         if (loginBean == null
@@ -87,12 +74,10 @@ public class PsicologoBean {
             return "index?faces-redirect=true";
         }
 
-
         if (!loginBean.isAdministrador()) {
 
             return "index?faces-redirect=true";
         }
-
 
         return null;
     }
@@ -100,12 +85,12 @@ public class PsicologoBean {
 
     // =========================================
     // REGISTRAR PSICÓLOGO
+    // SOLO ADMINISTRADOR
     // =========================================
+
     public String registrar() {
 
-        // =========================================
-        // VALIDAR ADMIN
-        // =========================================
+        // VALIDAR ADMINISTRADOR
 
         if (loginBean == null
                 || loginBean.getUsuarioLogueado() == null
@@ -115,9 +100,7 @@ public class PsicologoBean {
         }
 
 
-        // =========================================
-        // VALIDAR CAMPOS
-        // =========================================
+        // VALIDAR CAMPOS OBLIGATORIOS
 
         if (nombres == null
                 || nombres.trim().isEmpty()
@@ -126,7 +109,7 @@ public class PsicologoBean {
                 || correo == null
                 || correo.trim().isEmpty()
                 || clave == null
-                || clave.trim().isEmpty()
+                || clave.isEmpty()
                 || colegiatura == null
                 || colegiatura.trim().isEmpty()
                 || experiencia == null
@@ -141,11 +124,21 @@ public class PsicologoBean {
         }
 
 
-        // =========================================
-        // VALIDAR CONTRASEÑA
-        // =========================================
+        // NORMALIZAR DATOS
+
+        nombres = nombres.trim();
+        apellidos = apellidos.trim();
+        correo = correo.trim().toLowerCase();
+        colegiatura = colegiatura.trim();
+        presentacion = presentacion.trim();
+        modalidad = modalidad.trim();
+
+
+        // VALIDAR LONGITUD DE CONTRASEÑA
 
         if (clave.length() < 6) {
+
+            limpiarClave();
 
             return "registrar_psicologo"
                     + "?faces-redirect=true"
@@ -153,11 +146,11 @@ public class PsicologoBean {
         }
 
 
-        // =========================================
         // VALIDAR EXPERIENCIA
-        // =========================================
 
         if (experiencia < 0) {
+
+            limpiarClave();
 
             return "registrar_psicologo"
                     + "?faces-redirect=true"
@@ -165,13 +158,13 @@ public class PsicologoBean {
         }
 
 
-        // =========================================
         // VALIDAR MODALIDAD
-        // =========================================
 
         if (!modalidad.equals("VIRTUAL")
                 && !modalidad.equals("PRESENCIAL")
                 && !modalidad.equals("AMBAS")) {
+
+            limpiarClave();
 
             return "registrar_psicologo"
                     + "?faces-redirect=true"
@@ -179,46 +172,66 @@ public class PsicologoBean {
         }
 
 
-        // =========================================
         // REGISTRAR EN DAO
-        // =========================================
 
-        String resultado =
-                psicologoDAO.registrarPsicologo(
-                        nombres,
-                        apellidos,
-                        correo,
-                        clave,
-                        colegiatura,
-                        experiencia,
-                        presentacion,
-                        modalidad
-                );
+        try {
+
+            String resultado = psicologoDAO.registrarPsicologo(
+                    nombres,
+                    apellidos,
+                    correo,
+                    clave,
+                    colegiatura,
+                    experiencia,
+                    presentacion,
+                    modalidad
+            );
+
+            limpiarClave();
+
+            // REGISTRO EXITOSO
+
+            if ("success".equalsIgnoreCase(resultado)) {
+
+                return "registrar_psicologo"
+                        + "?faces-redirect=true"
+                        + "&resultado=success";
+            }
 
 
-        // =========================================
-        // RESULTADO
-        // =========================================
+            // CORREO O COLEGIATURA DUPLICADOS
 
-        if ("success".equals(resultado)) {
+            if ("duplicado".equalsIgnoreCase(resultado)) {
+
+                return "registrar_psicologo"
+                        + "?faces-redirect=true"
+                        + "&resultado=duplicado";
+            }
+
+
+            // ERROR DE REGISTRO
 
             return "registrar_psicologo"
                     + "?faces-redirect=true"
-                    + "&resultado=success";
-        }
+                    + "&resultado=error";
 
+        } catch (RuntimeException e) {
 
-        if ("duplicado".equals(resultado)) {
+            limpiarClave();
 
             return "registrar_psicologo"
                     + "?faces-redirect=true"
-                    + "&resultado=duplicado";
+                    + "&resultado=error";
         }
+    }
 
 
-        return "registrar_psicologo"
-                + "?faces-redirect=true"
-                + "&resultado=error";
+    // =========================================
+    // LIMPIAR CONTRASEÑA
+    // =========================================
+
+    private void limpiarClave() {
+        clave = null;
     }
 
 

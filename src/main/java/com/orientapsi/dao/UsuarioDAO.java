@@ -1,3 +1,4 @@
+
 package com.orientapsi.dao;
 
 import com.orientapsi.config.ConexionBD;
@@ -5,6 +6,7 @@ import com.orientapsi.model.Usuario;
 
 import org.mindrot.jbcrypt.BCrypt;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -12,137 +14,135 @@ import java.sql.SQLException;
 
 public class UsuarioDAO {
 
-
     // =========================================================
     // VALIDAR LOGIN
     // =========================================================
+
     public Usuario validarLogin(String correo, String clave) {
 
-        Usuario usuario = null;
+        if (correo == null || correo.trim().isEmpty()
+                || clave == null || clave.isEmpty()) {
+            return null;
+        }
 
-        /*
-         * Ya NO buscamos la contraseña directamente en SQL.
-         *
-         * Primero buscamos al usuario por correo,
-         * después verificamos la contraseña en Java.
-         */
+        String correoNormalizado =
+                correo.trim().toLowerCase();
+
         String sql =
                 "SELECT id_usuario, id_rol, nombres, apellidos, " +
                         "correo, clave_hash, estado " +
                         "FROM USUARIO " +
-                        "WHERE LOWER(TRIM(correo)) = LOWER(TRIM(?)) " +
+                        "WHERE LOWER(TRIM(correo)) = ? " +
                         "AND estado = 'ACTIVO'";
 
+        try (Connection con = ConexionBD.getConexion()) {
 
-        try (
-                Connection con = ConexionBD.getConexion();
-                PreparedStatement ps = con.prepareStatement(sql)
-        ) {
+            if (con == null) {
+                return null;
+            }
 
-            ps.setString(1, correo);
+            try (PreparedStatement ps =
+                         con.prepareStatement(sql)) {
 
+                ps.setString(1, correoNormalizado);
 
-            try (ResultSet rs = ps.executeQuery()) {
+                try (ResultSet rs = ps.executeQuery()) {
 
-                if (rs.next()) {
+                    if (!rs.next()) {
+                        return null;
+                    }
+
+                    int idUsuario =
+                            rs.getInt("id_usuario");
+
+                    int idRol =
+                            rs.getInt("id_rol");
+
+                    String nombres =
+                            rs.getString("nombres");
+
+                    String apellidos =
+                            rs.getString("apellidos");
+
+                    String correoBD =
+                            rs.getString("correo");
 
                     String claveGuardada =
                             rs.getString("clave_hash");
 
+                    String estado =
+                            rs.getString("estado");
+
+                    // VALIDAR ROL
+
+                    if (idRol != 1 && idRol != 2 && idRol != 3) {
+                        return null;
+                    }
+
+                    // VALIDAR ESTADO
+
+                    if (!"ACTIVO".equalsIgnoreCase(estado)) {
+                        return null;
+                    }
+
+                    // VALIDAR CONTRASEÑA
 
                     boolean claveCorrecta = false;
 
-
-                    // ==========================================
-                    // CONTRASEÑA YA CIFRADA CON BCRYPT
-                    // ==========================================
+                    if (claveGuardada == null
+                            || claveGuardada.isEmpty()) {
+                        return null;
+                    }
 
                     if (esHashBCrypt(claveGuardada)) {
 
                         try {
 
-                            claveCorrecta =
-                                    BCrypt.checkpw(
-                                            clave,
-                                            claveGuardada
-                                    );
+                            claveCorrecta = BCrypt.checkpw(
+                                    clave,
+                                    claveGuardada
+                            );
 
                         } catch (IllegalArgumentException e) {
 
                             claveCorrecta = false;
                         }
 
-
                     } else {
 
-                        // ======================================
-                        // CONTRASEÑA ANTIGUA EN TEXTO PLANO
-                        // ======================================
+                        // MIGRACION TEMPORAL DE CONTRASEÑAS ANTIGUAS
 
-                        /*
-                         * Esto es temporal.
-                         *
-                         * Permite que tus usuarios actuales:
-                         *
-                         * admin123
-                         * psico123
-                         * paciente123
-                         *
-                         * todavía puedan iniciar sesión.
-                         */
                         claveCorrecta =
                                 clave.equals(claveGuardada);
 
-
-                        /*
-                         * Si la contraseña antigua es correcta,
-                         * la convertimos automáticamente a BCrypt.
-                         */
                         if (claveCorrecta) {
 
                             actualizarClaveABCrypt(
-                                    rs.getInt("id_usuario"),
+                                    idUsuario,
+                                    claveGuardada,
                                     clave
                             );
                         }
                     }
 
-
-                    // ==========================================
-                    // CREAR USUARIO SI LA CLAVE ES CORRECTA
-                    // ==========================================
-
-                    if (claveCorrecta) {
-
-                        usuario = new Usuario();
-
-                        usuario.setIdUsuario(
-                                rs.getInt("id_usuario")
-                        );
-
-                        usuario.setIdRol(
-                                rs.getInt("id_rol")
-                        );
-
-                        usuario.setNombres(
-                                rs.getString("nombres")
-                        );
-
-                        usuario.setApellidos(
-                                rs.getString("apellidos")
-                        );
-
-                        usuario.setCorreo(
-                                rs.getString("correo")
-                        );
-
-                        usuario.setEstado(
-                                rs.getString("estado")
-                        );
+                    if (!claveCorrecta) {
+                        return null;
                     }
+
+                    // CREAR OBJETO USUARIO
+
+                    Usuario usuario = new Usuario();
+
+                    usuario.setIdUsuario(idUsuario);
+                    usuario.setIdRol(idRol);
+                    usuario.setNombres(nombres);
+                    usuario.setApellidos(apellidos);
+                    usuario.setCorreo(correoBD);
+                    usuario.setEstado(estado);
+
+                    return usuario;
                 }
             }
-
 
         } catch (SQLException e) {
 
@@ -152,88 +152,151 @@ public class UsuarioDAO {
             );
 
             e.printStackTrace();
+
+        } catch (IllegalArgumentException e) {
+
+            System.err.println(
+                    "Error al validar contraseña: "
+                            + e.getMessage()
+            );
         }
 
-
-        return usuario;
+        return null;
     }
-
 
 
     // =========================================================
     // REGISTRAR USUARIO
     // =========================================================
+
     public boolean registrarUsuario(Usuario u) {
+
+        // VALIDAR OBJETO
+
+        if (u == null) {
+            return false;
+        }
+
+        // VALIDAR ROL
+
+        if (u.getIdRol() != 1
+                && u.getIdRol() != 2
+                && u.getIdRol() != 3) {
+
+            return false;
+        }
+
+        // VALIDAR NOMBRES
+
+        if (u.getNombres() == null
+                || u.getNombres().trim().isEmpty()
+                || u.getApellidos() == null
+                || u.getApellidos().trim().isEmpty()) {
+
+            return false;
+        }
+
+        // VALIDAR CORREO
+
+        if (u.getCorreo() == null
+                || !esCorreoValido(u.getCorreo())) {
+
+            return false;
+        }
+
+        String correoNormalizado =
+                u.getCorreo().trim().toLowerCase();
+
+        // VALIDAR CONTRASEÑA
+
+        String claveOriginal = u.getClaveHash();
+
+        if (claveOriginal == null
+                || claveOriginal.isEmpty()) {
+
+            return false;
+        }
+
+        if (claveOriginal.getBytes(StandardCharsets.UTF_8).length > 72
+                && !esHashBCrypt(claveOriginal)) {
+
+            return false;
+        }
+
+        // VALIDAR ESTADO
+
+        if (u.getEstado() == null
+                || !u.getEstado().equalsIgnoreCase("ACTIVO")
+                && !u.getEstado().equalsIgnoreCase("INACTIVO")) {
+
+            return false;
+        }
+
+        // VERIFICAR CORREO DUPLICADO
+
+        if (existeCorreo(correoNormalizado)) {
+            return false;
+        }
 
         String sql =
                 "INSERT INTO USUARIO " +
                         "(id_rol, nombres, apellidos, correo, clave_hash, estado) " +
                         "VALUES (?, ?, ?, ?, ?, ?)";
 
+        try (Connection con = ConexionBD.getConexion()) {
 
-        try (
-                Connection con = ConexionBD.getConexion();
-                PreparedStatement ps = con.prepareStatement(sql)
-        ) {
+            if (con == null) {
+                return false;
+            }
 
-            /*
-             * Ciframos la contraseña antes
-             * de guardarla en MySQL.
-             */
+            // CIFRAR CONTRASEÑA
+
             String claveSegura;
 
-            if (esHashBCrypt(u.getClaveHash())) {
+            if (esHashBCrypt(claveOriginal)) {
 
-                claveSegura =
-                        u.getClaveHash();
+                claveSegura = claveOriginal;
 
             } else {
 
-                claveSegura =
-                        BCrypt.hashpw(
-                                u.getClaveHash(),
-                                BCrypt.gensalt(12)
-                        );
+                claveSegura = BCrypt.hashpw(
+                        claveOriginal,
+                        BCrypt.gensalt(12)
+                );
             }
 
+            try (PreparedStatement ps =
+                         con.prepareStatement(sql)) {
 
-            ps.setInt(
-                    1,
-                    u.getIdRol()
-            );
+                ps.setInt(1, u.getIdRol());
 
-            ps.setString(
-                    2,
-                    u.getNombres()
-            );
+                ps.setString(
+                        2,
+                        u.getNombres().trim()
+                );
 
-            ps.setString(
-                    3,
-                    u.getApellidos()
-            );
+                ps.setString(
+                        3,
+                        u.getApellidos().trim()
+                );
 
-            ps.setString(
-                    4,
-                    u.getCorreo().trim().toLowerCase()
-            );
+                ps.setString(
+                        4,
+                        correoNormalizado
+                );
 
-            ps.setString(
-                    5,
-                    claveSegura
-            );
+                ps.setString(
+                        5,
+                        claveSegura
+                );
 
-            ps.setString(
-                    6,
-                    u.getEstado()
-            );
+                ps.setString(
+                        6,
+                        u.getEstado().trim().toUpperCase()
+                );
 
-
-            int filasAfectadas =
-                    ps.executeUpdate();
-
-
-            return filasAfectadas > 0;
-
+                return ps.executeUpdate() == 1;
+            }
 
         } catch (SQLException e) {
 
@@ -244,50 +307,113 @@ public class UsuarioDAO {
 
             e.printStackTrace();
 
-            return false;
+        } catch (IllegalArgumentException e) {
+
+            System.err.println(
+                    "Error al cifrar contraseña: "
+                            + e.getMessage()
+            );
         }
+
+        return false;
     }
 
+
+    // =========================================================
+    // VERIFICAR SI EL CORREO YA EXISTE
+    // =========================================================
+
+    public boolean existeCorreo(String correo) {
+
+        if (correo == null || correo.trim().isEmpty()) {
+            return false;
+        }
+
+        String sql =
+                "SELECT COUNT(*) " +
+                        "FROM USUARIO " +
+                        "WHERE LOWER(TRIM(correo)) = ?";
+
+        try (Connection con = ConexionBD.getConexion()) {
+
+            if (con == null) {
+                return false;
+            }
+
+            try (PreparedStatement ps =
+                         con.prepareStatement(sql)) {
+
+                ps.setString(
+                        1,
+                        correo.trim().toLowerCase()
+                );
+
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    return rs.next() && rs.getInt(1) > 0;
+                }
+            }
+
+        } catch (SQLException e) {
+
+            System.err.println(
+                    "Error al verificar correo: "
+                            + e.getMessage()
+            );
+
+            e.printStackTrace();
+        }
+
+        return false;
+    }
 
 
     // =========================================================
     // ACTUALIZAR CONTRASEÑA ANTIGUA A BCRYPT
     // =========================================================
+
     private void actualizarClaveABCrypt(
             int idUsuario,
-            String clavePlano) {
+            String claveAnterior,
+            String claveNueva) {
 
-        String nuevaClave =
-                BCrypt.hashpw(
-                        clavePlano,
-                        BCrypt.gensalt(12)
-                );
+        if (idUsuario <= 0
+                || claveAnterior == null
+                || claveNueva == null) {
 
+            return;
+        }
 
-        String sql =
-                "UPDATE USUARIO " +
-                        "SET clave_hash = ? " +
-                        "WHERE id_usuario = ?";
+        try {
 
+            String nuevaClave =
+                    BCrypt.hashpw(
+                            claveNueva,
+                            BCrypt.gensalt(12)
+                    );
 
-        try (
-                Connection con = ConexionBD.getConexion();
-                PreparedStatement ps = con.prepareStatement(sql)
-        ) {
+            String sql =
+                    "UPDATE USUARIO " +
+                            "SET clave_hash = ? " +
+                            "WHERE id_usuario = ? " +
+                            "AND clave_hash = ?";
 
-            ps.setString(
-                    1,
-                    nuevaClave
-            );
+            try (Connection con = ConexionBD.getConexion()) {
 
-            ps.setInt(
-                    2,
-                    idUsuario
-            );
+                if (con == null) {
+                    return;
+                }
 
+                try (PreparedStatement ps =
+                             con.prepareStatement(sql)) {
 
-            ps.executeUpdate();
+                    ps.setString(1, nuevaClave);
+                    ps.setInt(2, idUsuario);
+                    ps.setString(3, claveAnterior);
 
+                    ps.executeUpdate();
+                }
+            }
 
         } catch (SQLException e) {
 
@@ -297,22 +423,53 @@ public class UsuarioDAO {
             );
 
             e.printStackTrace();
+
+        } catch (IllegalArgumentException e) {
+
+            System.err.println(
+                    "Error al generar hash BCrypt: "
+                            + e.getMessage()
+            );
         }
     }
 
 
+    // =========================================================
+    // VERIFICAR SI UNA CONTRASEÑA ES BCRYPT
+    // =========================================================
 
-    // =========================================================
-    // VERIFICAR SI YA ES HASH BCRYPT
-    // =========================================================
     private boolean esHashBCrypt(String clave) {
 
         if (clave == null) {
             return false;
         }
 
-        return clave.startsWith("$2a$")
-                || clave.startsWith("$2b$")
-                || clave.startsWith("$2y$");
+        return clave.matches(
+                "^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$"
+        );
     }
+
+
+    // =========================================================
+    // VALIDAR FORMATO DE CORREO
+    // =========================================================
+
+    private boolean esCorreoValido(String correo) {
+
+        if (correo == null) {
+            return false;
+        }
+
+        String valor = correo.trim();
+
+        return valor.length() <= 254
+                && valor.matches(
+                "^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+"
+                        + "@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}"
+                        + "[A-Za-z0-9])?"
+                        + "(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}"
+                        + "[A-Za-z0-9])?)+$"
+        );
+    }
+
 }

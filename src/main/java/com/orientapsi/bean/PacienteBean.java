@@ -1,3 +1,4 @@
+
 package com.orientapsi.bean;
 
 import com.orientapsi.dao.CitaDAO;
@@ -16,11 +17,13 @@ import java.util.List;
 @Named("pacienteBean")
 @RequestScoped
 public class PacienteBean {
+
     private String nombres;
     private String apellidos;
     private String correo;
     private String clave;
     private String fechaNacimiento;
+
     @Inject
     private LoginBean loginBean;
 
@@ -38,8 +41,14 @@ public class PacienteBean {
 
     // =========================================
     // OBTENER HORARIOS DISPONIBLES
+    // SOLO PARA PACIENTES AUTENTICADOS
     // =========================================
+
     public List<HorarioDTO> getHorariosDisponibles() {
+
+        if (loginBean == null || !loginBean.isPaciente()) {
+            return List.of();
+        }
 
         return horarioDAO.obtenerHorariosDisponibles();
     }
@@ -47,51 +56,33 @@ public class PacienteBean {
 
     // =========================================
     // OBTENER MIS CITAS
+    // SOLO CITAS DEL PACIENTE LOGUEADO
     // =========================================
+
     public List<Cita> getMisCitas() {
 
-        if (loginBean == null
-                || loginBean.getUsuarioLogueado() == null) {
-
+        if (loginBean == null || !loginBean.isPaciente()) {
             return List.of();
         }
 
+        int idUsuario = loginBean
+                .getUsuarioLogueado()
+                .getIdUsuario();
 
-        return citaDAO.obtenerCitasPorUsuario(
-                loginBean
-                        .getUsuarioLogueado()
-                        .getIdUsuario()
-        );
+        return citaDAO.obtenerCitasPorUsuario(idUsuario);
     }
 
 
     // =========================================
     // RESERVAR CITA
     // =========================================
+
     public String reservar(int idHorario) {
-
-        System.out.println(
-                "======================================"
-        );
-
-        System.out.println(
-                "ID HORARIO RECIBIDO = "
-                        + idHorario
-        );
-
-        System.out.println(
-                "MOTIVO = "
-                        + motivo
-        );
-
-        System.out.println(
-                "======================================"
-        );
-
 
         // =========================================
         // VALIDAR SESIÓN
         // =========================================
+
         if (loginBean == null
                 || loginBean.getUsuarioLogueado() == null) {
 
@@ -102,6 +93,7 @@ public class PacienteBean {
         // =========================================
         // VALIDAR QUE SEA PACIENTE
         // =========================================
+
         if (!loginBean.isPaciente()) {
 
             return "index?faces-redirect=true";
@@ -111,11 +103,8 @@ public class PacienteBean {
         // =========================================
         // VALIDAR ID DEL HORARIO
         // =========================================
-        if (idHorario <= 0) {
 
-            System.out.println(
-                    "ERROR: ID de horario inválido."
-            );
+        if (idHorario <= 0) {
 
             return "paciente?faces-redirect=true&reserva=error";
         }
@@ -124,12 +113,9 @@ public class PacienteBean {
         // =========================================
         // VALIDAR MOTIVO
         // =========================================
+
         if (motivo == null
                 || motivo.trim().isEmpty()) {
-
-            System.out.println(
-                    "ERROR: El motivo está vacío."
-            );
 
             return "paciente?faces-redirect=true&reserva=error";
         }
@@ -142,58 +128,40 @@ public class PacienteBean {
         // VALIDAR LONGITUD
         // motivo_consulta VARCHAR(250)
         // =========================================
-        if (motivo.length() > 250) {
 
-            System.out.println(
-                    "ERROR: El motivo supera los 250 caracteres."
-            );
+        if (motivo.length() > 250) {
 
             return "paciente?faces-redirect=true&reserva=error";
         }
 
 
         // =========================================
-        // OBTENER ID DEL USUARIO
+        // OBTENER ID DEL USUARIO AUTENTICADO
         // =========================================
-        int idUsuario =
-                loginBean
-                        .getUsuarioLogueado()
-                        .getIdUsuario();
 
-
-        System.out.println(
-                "ID USUARIO = "
-                        + idUsuario
-        );
+        int idUsuario = loginBean
+                .getUsuarioLogueado()
+                .getIdUsuario();
 
 
         // =========================================
         // RESERVAR EN BASE DE DATOS
         // =========================================
-        String resultado =
-                pacienteDAO.reservarCita(
-                        idUsuario,
-                        idHorario,
-                        motivo
-                );
 
-
-        System.out.println(
-                "RESULTADO DAO = "
-                        + resultado
+        String resultado = pacienteDAO.reservarCita(
+                idUsuario,
+                idHorario,
+                motivo
         );
 
 
         // =========================================
         // RESERVA EXITOSA
         // =========================================
+
         if ("success".equalsIgnoreCase(resultado)) {
 
             motivo = null;
-
-            System.out.println(
-                    "RESERVA REALIZADA CORRECTAMENTE."
-            );
 
             return "paciente?faces-redirect=true&reserva=success";
         }
@@ -202,11 +170,8 @@ public class PacienteBean {
         // =========================================
         // HORARIO NO DISPONIBLE
         // =========================================
-        if ("ocupado".equalsIgnoreCase(resultado)) {
 
-            System.out.println(
-                    "EL HORARIO NO ESTÁ DISPONIBLE."
-            );
+        if ("ocupado".equalsIgnoreCase(resultado)) {
 
             return "paciente?faces-redirect=true&reserva=ocupado";
         }
@@ -215,15 +180,15 @@ public class PacienteBean {
         // =========================================
         // ERROR GENERAL
         // =========================================
-        System.out.println(
-                "ERROR GENERAL EN LA RESERVA."
-        );
 
         return "paciente?faces-redirect=true&reserva=error";
     }
+
+
     // =========================================
-// REGISTRO PÚBLICO DEL PACIENTE
-// =========================================
+    // REGISTRO PÚBLICO DEL PACIENTE
+    // =========================================
+
     public String registrarPublico() {
 
         if (nombres == null
@@ -254,14 +219,10 @@ public class PacienteBean {
         try {
 
             java.time.LocalDate fecha =
-                    java.time.LocalDate.parse(
-                            fechaNacimiento
-                    );
+                    java.time.LocalDate.parse(fechaNacimiento);
 
 
-            if (fecha.isAfter(
-                    java.time.LocalDate.now()
-            )) {
+            if (fecha.isAfter(java.time.LocalDate.now())) {
 
                 return "registro_paciente_publico"
                         + "?faces-redirect=true"
@@ -310,9 +271,11 @@ public class PacienteBean {
         }
     }
 
+
     // =========================================
     // GETTER DEL MOTIVO
     // =========================================
+
     public String getMotivo() {
 
         return motivo;
@@ -322,13 +285,17 @@ public class PacienteBean {
     // =========================================
     // SETTER DEL MOTIVO
     // =========================================
+
     public void setMotivo(String motivo) {
 
         this.motivo = motivo;
     }
+
+
     // =========================================
-// VERIFICAR ACCESO DE ADMIN
-// =========================================
+    // VERIFICAR ACCESO DE ADMIN
+    // =========================================
+
     public String verificarAccesoAdmin() {
 
         if (loginBean == null
@@ -344,9 +311,13 @@ public class PacienteBean {
 
         return null;
     }
+
+
     // =========================================
-// REGISTRAR PACIENTE
-// =========================================
+    // REGISTRAR PACIENTE
+    // SOLO ADMINISTRADOR
+    // =========================================
+
     public String registrarPaciente() {
 
         if (loginBean == null
@@ -385,14 +356,10 @@ public class PacienteBean {
         try {
 
             java.time.LocalDate fecha =
-                    java.time.LocalDate.parse(
-                            fechaNacimiento
-                    );
+                    java.time.LocalDate.parse(fechaNacimiento);
 
 
-            if (fecha.isAfter(
-                    java.time.LocalDate.now()
-            )) {
+            if (fecha.isAfter(java.time.LocalDate.now())) {
 
                 return "registrar_paciente"
                         + "?faces-redirect=true"
@@ -440,51 +407,68 @@ public class PacienteBean {
                     + "&resultado=error";
         }
     }
+
+
+    // =========================================
+    // GETTERS Y SETTERS
+    // =========================================
+
     public String getNombres() {
+
         return nombres;
     }
 
+
     public void setNombres(String nombres) {
+
         this.nombres = nombres;
     }
 
 
     public String getApellidos() {
+
         return apellidos;
     }
 
+
     public void setApellidos(String apellidos) {
+
         this.apellidos = apellidos;
     }
 
 
     public String getCorreo() {
+
         return correo;
     }
 
+
     public void setCorreo(String correo) {
+
         this.correo = correo;
     }
 
 
     public String getClave() {
+
         return clave;
     }
 
+
     public void setClave(String clave) {
+
         this.clave = clave;
     }
 
 
     public String getFechaNacimiento() {
+
         return fechaNacimiento;
     }
 
-    public void setFechaNacimiento(
-            String fechaNacimiento
-    ) {
 
-        this.fechaNacimiento =
-                fechaNacimiento;
+    public void setFechaNacimiento(String fechaNacimiento) {
+
+        this.fechaNacimiento = fechaNacimiento;
     }
 }

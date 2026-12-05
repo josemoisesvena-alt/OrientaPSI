@@ -1,10 +1,13 @@
+
 package com.orientapsi.bean;
 
 import com.orientapsi.dao.UsuarioDAO;
 import com.orientapsi.model.Usuario;
 
 import jakarta.enterprise.context.SessionScoped;
+import jakarta.faces.context.FacesContext;
 import jakarta.inject.Named;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.Serializable;
 
@@ -23,70 +26,112 @@ public class LoginBean implements Serializable {
 
 
     // =========================================
-    // INICIAR SESIÓN
+    // INICIAR SESION
     // =========================================
+
     public String iniciarSesion() {
 
         if (correo == null || correo.trim().isEmpty()
                 || clave == null || clave.trim().isEmpty()) {
 
+            limpiarCredenciales();
+
             return "index?faces-redirect=true";
         }
 
-        usuarioLogueado = usuarioDAO.validarLogin(
+        Usuario usuarioAutenticado = usuarioDAO.validarLogin(
                 correo.trim().toLowerCase(),
                 clave
         );
 
-        if (usuarioLogueado == null) {
+        if (usuarioAutenticado == null) {
 
-            clave = null;
+            usuarioLogueado = null;
+            limpiarCredenciales();
 
             return "index?faces-redirect=true";
         }
 
+        int rol = usuarioAutenticado.getIdRol();
 
-        int rol = usuarioLogueado.getIdRol();
+        // VALIDAR ROLES AUTORIZADOS
 
+        if (rol != 1 && rol != 2 && rol != 3) {
+
+            usuarioLogueado = null;
+            limpiarCredenciales();
+
+            return "index?faces-redirect=true";
+        }
+
+        // RENOVAR IDENTIFICADOR DE SESION
+
+        FacesContext facesContext =
+                FacesContext.getCurrentInstance();
+
+        if (facesContext != null) {
+
+            HttpServletRequest request =
+                    (HttpServletRequest) facesContext
+                            .getExternalContext()
+                            .getRequest();
+
+            request.changeSessionId();
+        }
+
+        // GUARDAR USUARIO AUTENTICADO
+
+        usuarioLogueado = usuarioAutenticado;
+
+        limpiarCredenciales();
+
+        // APLICAR PROTECCION DE CACHE
+
+        configurarNoCache();
+
+        // REDIRIGIR SEGUN ROL
 
         if (rol == 1) {
-
-            limpiarCredenciales();
 
             return "admin?faces-redirect=true";
 
         } else if (rol == 2) {
 
-            limpiarCredenciales();
-
             return "psicologo?faces-redirect=true";
 
-        } else if (rol == 3) {
-
-            limpiarCredenciales();
+        } else {
 
             return "paciente?faces-redirect=true";
-
         }
+    }
 
+
+    // =========================================
+    // CERRAR SESION SEGURA
+    // =========================================
+
+    public String cerrarSesion() {
+
+        // ELIMINAR USUARIO AUTENTICADO
 
         usuarioLogueado = null;
 
         limpiarCredenciales();
 
-        return "index?faces-redirect=true";
-    }
+        // CONFIGURAR RESPUESTA SIN CACHE
 
+        configurarNoCache();
 
-    // =========================================
-    // CERRAR SESIÓN
-    // =========================================
-    public String cerrarSesion() {
+        // INVALIDAR SESION HTTP
 
-        usuarioLogueado = null;
+        FacesContext facesContext =
+                FacesContext.getCurrentInstance();
 
-        correo = null;
-        clave = null;
+        if (facesContext != null) {
+
+            facesContext.getExternalContext()
+                    .invalidateSession();
+        }
 
         return "index?faces-redirect=true";
     }
@@ -95,6 +140,7 @@ public class LoginBean implements Serializable {
     // =========================================
     // LIMPIAR CREDENCIALES
     // =========================================
+
     private void limpiarCredenciales() {
 
         correo = null;
@@ -103,8 +149,42 @@ public class LoginBean implements Serializable {
 
 
     // =========================================
-    // VALIDAR SI HAY SESIÓN
+    // PREVENIR CACHE DEL NAVEGADOR
     // =========================================
+
+    private void configurarNoCache() {
+
+        FacesContext facesContext =
+                FacesContext.getCurrentInstance();
+
+        if (facesContext == null) {
+            return;
+        }
+
+        facesContext.getExternalContext()
+                .setResponseHeader(
+                        "Cache-Control",
+                        "no-store, no-cache, must-revalidate, private"
+                );
+
+        facesContext.getExternalContext()
+                .setResponseHeader(
+                        "Pragma",
+                        "no-cache"
+                );
+
+        facesContext.getExternalContext()
+                .setResponseHeader(
+                        "Expires",
+                        "0"
+                );
+    }
+
+
+    // =========================================
+    // VALIDAR SI HAY SESION
+    // =========================================
+
     public boolean isSesionActiva() {
 
         return usuarioLogueado != null;
@@ -112,8 +192,9 @@ public class LoginBean implements Serializable {
 
 
     // =========================================
-    // VALIDACIÓN DE ROLES
+    // VALIDACION DE ROLES
     // =========================================
+
     public boolean isAdministrador() {
 
         return usuarioLogueado != null
@@ -136,6 +217,78 @@ public class LoginBean implements Serializable {
 
 
     // =========================================
+    // PROTEGER PANEL ADMINISTRADOR
+    // =========================================
+
+    public String verificarAdministrador() {
+
+        configurarNoCache();
+
+        if (isAdministrador()) {
+            return null;
+        }
+
+        if (isPaciente()) {
+            return "paciente?faces-redirect=true";
+        }
+
+        if (isPsicologo()) {
+            return "psicologo?faces-redirect=true";
+        }
+
+        return "index?faces-redirect=true";
+    }
+
+
+    // =========================================
+    // PROTEGER PANEL PACIENTE
+    // =========================================
+
+    public String verificarPaciente() {
+
+        configurarNoCache();
+
+        if (isPaciente()) {
+            return null;
+        }
+
+        if (isAdministrador()) {
+            return "admin?faces-redirect=true";
+        }
+
+        if (isPsicologo()) {
+            return "psicologo?faces-redirect=true";
+        }
+
+        return "index?faces-redirect=true";
+    }
+
+
+    // =========================================
+    // PROTEGER PANEL PSICOLOGO
+    // =========================================
+
+    public String verificarPsicologo() {
+
+        configurarNoCache();
+
+        if (isPsicologo()) {
+            return null;
+        }
+
+        if (isAdministrador()) {
+            return "admin?faces-redirect=true";
+        }
+
+        if (isPaciente()) {
+            return "paciente?faces-redirect=true";
+        }
+
+        return "index?faces-redirect=true";
+    }
+
+
+    // =========================================
     // GETTERS Y SETTERS
     // =========================================
 
@@ -144,30 +297,25 @@ public class LoginBean implements Serializable {
         return correo;
     }
 
-
     public void setCorreo(String correo) {
 
         this.correo = correo;
     }
-
 
     public String getClave() {
 
         return clave;
     }
 
-
     public void setClave(String clave) {
 
         this.clave = clave;
     }
 
-
     public Usuario getUsuarioLogueado() {
 
         return usuarioLogueado;
     }
-
 
     public void setUsuarioLogueado(Usuario usuarioLogueado) {
 
